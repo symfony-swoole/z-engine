@@ -1,0 +1,20 @@
+# The test suite, in the PHP version this branch supports (composer.json's "php"):
+#
+#   docker compose run --rm php composer update
+#   docker compose run --rm php vendor/bin/phpunit
+#
+# The image is built for the machine's own architecture. INSTALL_XDEBUG=1 builds it with Xdebug,
+# which then still needs XDEBUG_MODE (debug, for example) to do anything.
+services:
+  php:
+    build:
+      context: .
+      args:
+        PHP_VERSION: "8.3"
+        INSTALL_XDEBUG: ${INSTALL_XDEBUG:-0}
+    image: z-engine-php:8.3
+    volumes:
+      - .:/usr/src/z-engine
+    environment:
+      COMPOSER_MEMORY_LIMIT: "-1"
+      XDEBUG_MODE: ${XDEBUG_MODE:-off}
