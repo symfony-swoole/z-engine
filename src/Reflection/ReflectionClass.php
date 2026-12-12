@@ -841,8 +841,9 @@ class ReflectionClass extends NativeReflectionClass
      */
     public function setCreateObjectHandler(Closure $handler): void
     {
-        // User handlers are only allowed with std_object_handler (when create_object handler is empty)
-        if ($this->pointer->create_object !== null) {
+        // Internal classes allocate their objects themselves, so only user classes can take a handler. A user class
+        // can already have one: a child of a class z-engine installed one for copies it from its parent.
+        if ($this->isInternal()) {
             throw new \LogicException("Create object handler is available for user-defined classes only");
         }
         self::allocateClassObjectHandlers($this->getName());
