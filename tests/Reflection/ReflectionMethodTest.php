@@ -138,15 +138,29 @@ class ReflectionMethodTest extends TestCase
         $this->refMethod->setDeprecated();
         $this->assertTrue($this->refMethod->isDeprecated());
 
-        set_error_handler(function (int $errno, string $errstr): bool {
-            $this->assertSame(E_USER_DEPRECATED, $errno);
-            $this->assertMatchesRegularExpression('/Method .*::reflectedMethod\(\) is deprecated/', $errstr);
+        $deprecations = [];
+        set_error_handler(function (int $errno, string $errstr) use (&$deprecations): bool {
+            $deprecations[] = [$errno, $errstr];
 
             return true;
         });
-        $test = new TestClass();
-        $test->reflectedMethod();
-        restore_error_handler();
+        try {
+            $test = new TestClass();
+            $test->reflectedMethod();
+        } finally {
+            restore_error_handler();
+        }
+
+        // Calls to deprecated user functions are reported since PHP 8.4, which added #[\Deprecated]
+        if (PHP_VERSION_ID < 80400) {
+            $this->assertSame([], $deprecations);
+
+            return;
+        }
+        $this->assertCount(1, $deprecations);
+        [$errno, $errstr] = $deprecations[0];
+        $this->assertSame(E_USER_DEPRECATED, $errno);
+        $this->assertMatchesRegularExpression('/Method .*::reflectedMethod\(\) is deprecated/', $errstr);
     }
 
     #[Depends('testSetDeprecated')]

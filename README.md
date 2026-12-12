@@ -6,7 +6,7 @@ Z-Engine library
 
 [![Build Status](https://img.shields.io/travis/com/lisachenko/z-engine/master)](https://travis-ci.org/lisachenko/z-engine)
 [![GitHub release](https://img.shields.io/github/release/lisachenko/z-engine.svg)](https://github.com/lisachenko/z-engine/releases/latest)
-[![Minimum PHP Version](http://img.shields.io/badge/php-%3E%3D%207.4-8892BF.svg)](https://php.net/)
+[![Minimum PHP Version](http://img.shields.io/badge/php-%3E%3D%208.3-8892BF.svg)](https://php.net/)
 [![License](https://img.shields.io/packagist/l/lisachenko/z-engine.svg)](https://packagist.org/packages/lisachenko/z-engine)
 
 Have you ever dreamed about mocking a final class or redefining final method? Or maybe have an ability to work with existing classes in runtime?
@@ -26,7 +26,9 @@ Pre-requisites and initialization
 
 As this library depends on `FFI`, it requires PHP>=7.4 and `FFI` extension to be enabled.
 It should work in CLI mode without any troubles, whereas for web mode `preload` mode should be activated.
-Also, current version is limited to x64 non-thread-safe versions of PHP.
+Also, current version is limited to non-thread-safe builds of PHP 8.3, 8.4 and 8.5 on 64-bit Linux (x86_64 and
+aarch64). The engine's structures differ between PHP versions, so `include/` holds a definition file for each
+supported version, and `Core::init()` loads the one for the running PHP.
 
 To install this library, simply add it via `composer`:
 ```bash

@@ -1,11 +1,11 @@
 name: Tests
 
-# Every branch supports one PHP version (8.3_fixes PHP 8.3, and so on), and compose.yaml pins the image
-# to it, so this file is the same on every branch and runs that branch's version.
+# Every supported PHP version, on x86_64 and aarch64. compose.yaml builds the image for PHP_VERSION.
 on:
   pull_request:
   push:
     branches:
+      - master
       - "*_fixes"
   workflow_dispatch:
 
@@ -18,16 +18,25 @@ concurrency:
 
 jobs:
   phpunit:
-    name: PHPUnit (${{ matrix.arch }})
+    name: PHPUnit (PHP ${{ matrix.php }}, ${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
+        php:
+          - "8.3"
+          - "8.4"
+          - "8.5"
+        arch:
+          - x86_64
+          - aarch64
         include:
           - arch: x86_64
             runner: ubuntu-24.04
           - arch: aarch64
             runner: ubuntu-24.04-arm
+    env:
+      PHP_VERSION: ${{ matrix.php }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
