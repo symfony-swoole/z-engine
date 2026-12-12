@@ -1,38 +1,44 @@
-!!! IMPORTANT !!! - THIS IS JUST A FORK OF THE UNMAINTAINED ORIGINAL PACKAGE FOR SPECIAL CASE USAGE WITH THE SWOOLE BUNDLE. NOTHING ELSE IS SUPPORTED !!!
------------------
-
 Z-Engine library
 -----------------
 
-[![Build Status](https://img.shields.io/travis/com/lisachenko/z-engine/master)](https://travis-ci.org/lisachenko/z-engine)
-[![GitHub release](https://img.shields.io/github/release/lisachenko/z-engine.svg)](https://github.com/lisachenko/z-engine/releases/latest)
-[![Minimum PHP Version](http://img.shields.io/badge/php-%3E%3D%208.3-8892BF.svg)](https://php.net/)
-[![License](https://img.shields.io/packagist/l/lisachenko/z-engine.svg)](https://packagist.org/packages/lisachenko/z-engine)
+[![Tests](https://github.com/symfony-swoole/z-engine/actions/workflows/tests.yml/badge.svg?branch=master)](https://github.com/symfony-swoole/z-engine/actions/workflows/tests.yml)
+[![GitHub release](https://img.shields.io/github/release/symfony-swoole/z-engine.svg)](https://github.com/symfony-swoole/z-engine/releases/latest)
+[![PHP Version](https://img.shields.io/badge/php-8.3%20%7C%208.4%20%7C%208.5-8892BF.svg)](https://php.net/)
+[![License](https://img.shields.io/packagist/l/swoole-bundle/z-engine.svg)](https://packagist.org/packages/swoole-bundle/z-engine)
 
 Have you ever dreamed about mocking a final class or redefining final method? Or maybe have an ability to work with existing classes in runtime?
-`Z-Engine` is a PHP7.4 library that provides an API to PHP. Forget about all existing limitations and use this library to transform your existing code in runtime by declaring new methods, adding new interfaces to the classes and even installing your own system hooks, like opcode compilation, object initalization and much more.
+`Z-Engine` is a PHP library that provides an API to PHP itself. Forget about all existing limitations and use this library to transform your existing code in runtime by declaring new methods, adding new interfaces to the classes and even installing your own system hooks, like opcode compilation, object initalization and much more.
 
-**:warning: DO NOT USE IT IN PRODUCTION UNTIL 1.0.0!**
+This is the [symfony-swoole](https://github.com/symfony-swoole) fork of
+[lisachenko/z-engine](https://github.com/lisachenko/z-engine), which is no longer maintained. The fork keeps it working
+on current PHP versions, and [swoole-bundle](https://github.com/symfony-swoole/swoole-bundle) uses it for its coroutine
+support. It is published on Packagist as `swoole-bundle/z-engine`.
+
+**:warning: Z-Engine changes the engine's own memory. A mistake, or a PHP build it does not know, ends in a segmentation
+fault rather than an exception, so test everything you do with it on the exact PHP version you run.**
 
 How it works?
 ------------
 
-As you know, PHP version 7.4 contains a new feature, called [FFI](https://www.php.net/manual/en/book.ffi.php). It allows the loading of shared libraries (.dll or .so), calling of C functions and accessing of C data structures in pure PHP, without having to have deep knowledge of the Zend extension API, and without having to learn a third "intermediate" language.
+Since version 7.4, PHP has a feature called [FFI](https://www.php.net/manual/en/book.ffi.php). It allows the loading of shared libraries (.dll or .so), calling of C functions and accessing of C data structures in pure PHP, without having to have deep knowledge of the Zend extension API, and without having to learn a third "intermediate" language.
 
 `Z-Engine` uses FFI to access internal structures of... PHP itself. This idea was so crazy to try, but it works! `Z-Engine` loads definition of native PHP structures, like `zend_class_entry`, `zval`, etc and manipulates them in runtime. Of course, it is dangerous, since `FFI` allows to work with structures on a very low level. Thus, you should expect segmentation faults, memory leaks and other bad things.
 
 Pre-requisites and initialization
 --------------
 
-As this library depends on `FFI`, it requires PHP>=7.4 and `FFI` extension to be enabled.
+As this library depends on `FFI`, it requires the `FFI` extension to be enabled.
 It should work in CLI mode without any troubles, whereas for web mode `preload` mode should be activated.
-Also, current version is limited to non-thread-safe builds of PHP 8.3, 8.4 and 8.5 on 64-bit Linux (x86_64 and
-aarch64). The engine's structures differ between PHP versions, so `include/` holds a definition file for each
-supported version, and `Core::init()` loads the one for the running PHP.
+
+Supported are non-thread-safe (NTS) builds of PHP 8.3, 8.4 and 8.5 on 64-bit Linux, x86_64 and aarch64; the tests run
+on all of them. The engine's structures differ between PHP versions, so `include/` holds a definition file for each
+supported version, and `Core::init()` loads the one for the running PHP. On any other version it throws a
+`RuntimeException`. Thread-safe (ZTS) builds are not supported: the engine's globals are per thread there, and the
+structures differ. Note that the official `php` Docker images are ZTS from PHP 8.6 on.
 
 To install this library, simply add it via `composer`:
 ```bash
-composer require lisachenko/z-engine
+composer require swoole-bundle/z-engine
 ```
 To activate a `preload` mode, please add `Core::preload()` call into your script, specified by `opcache.preload`. This call will be done during the server preload and will be used by library to bypass unnecessary C headers processing during each request.
 
@@ -99,6 +105,21 @@ ReflectionMethod
    - `setDeprecated(bool $isDeprecated = true): void` Declares this method as deprecated/non-deprecated
    - `redefine(\Closure $newCode): void` Redefines this method with a closure definition
    - `getOpCodes(): iterable`: \[WIP\] Returns the list of opcodes for this method
+
+ReflectionProperty
+-------------
+
+ `ReflectionProperty` contains methods to work with a definition of existing property:
+
+   - `setPublic(): void`, `setProtected(): void`, `setPrivate(): void` Changes the visibility of the property
+   - `setStatic(bool $isStatic = true): void` Declares property as static/non-static
+   - `setDeclaringClass(string $className): void` Changes the declaring class name for this property
+   - `setReadOnly(bool $isReadOnly = true): void` With `false`, `setValue()` writes to a `readonly` property directly,
+     bypassing the readonly check, without changing the property's definition
+   - `setValue(mixed $objectOrValue, mixed $value = null): void` Sets the value, bypassing readonly if configured
+
+`ReflectionValue::getRawClass()` also accepts the class table entries that `class_alias()` creates (`IS_ALIAS_PTR`), so
+an alias resolves to the class it names.
 
 ObjectStore API
 -------------
@@ -284,7 +305,7 @@ automatically call `ReflectionClass->installExtensionHandlers()` for it in callb
 Abstract Syntax Tree API
 --------------
 
-As you know, PHP7 uses an abstract syntax tree for working with abstract model of source code to simplify future
+As you know, PHP uses an abstract syntax tree for working with abstract model of source code to simplify future
 development of language syntax. Unfortunately, this information is not provided back to the userland level. There are
 several PHP extensions like [nikic/php-ast](https://github.com/nikic/php-ast) and
 [sgolemon/astkit](https://github.com/sgolemon/astkit/) that provide low-level bindings to the underlying AST structures.
@@ -319,7 +340,7 @@ replacement for your code.
 
 Modifying the Abstract Syntax Tree
 --------------
-When PHP 7 compiles PHP code it converts it into an abstract syntax tree (AST) before finally generating Opcodes that
+When PHP compiles PHP code it converts it into an abstract syntax tree (AST) before finally generating Opcodes that
 are persisted in Opcache. The `zend_ast_process` hook is called for every compiled script and allows you to modify the
 AST after it is parsed and created.
 
@@ -531,3 +552,18 @@ This library is licensed under the [**MIT** license](LICENSE).
 Creating and maintaining this library is endless hard work for me.
 That's why there is _one_ simple requirement for you: please give _something_ back to the world.
 Whether that's code _or_ financial support for this project is entirely up to you.
+
+Development
+--------------
+
+`master` supports every PHP version above. Releases so far have been one series per PHP version (`8.3.x`, `8.4.x`,
+`8.5.x`), built from the `8.3_fixes`, `8.4_fixes` and `8.5_fixes` branches.
+
+The tests run in Docker, through `compose.yaml`, in PHP 8.5 by default:
+```bash
+docker compose run --rm php composer update
+docker compose run --rm php vendor/bin/phpunit
+PHP_VERSION=8.3 docker compose run --rm php vendor/bin/phpunit
+```
+The `php` service runs on the machine's own architecture. `php-amd64` runs the same tests on x86_64, which on an arm64
+machine is emulated. GitHub Actions runs every supported version on x86_64 and aarch64 for each pull request.
