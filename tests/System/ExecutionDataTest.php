@@ -89,23 +89,40 @@ class ExecutionDataTest extends TestCase
         $this->assertEquals(func_get_args(), $receivedArguments);
     }
 
+    /**
+     * The arguments go to a method that declares none, so its frame holds them all as extra arguments
+     */
     #[DataProvider('argumentProvider')]
-    public function testGetNumberOfArguments()
+    public function testGetNumberOfArguments(mixed ...$arguments): void
     {
-        $engineArguments = Core::$executor->getExecutionState()->getNumberOfArguments();
-        $expectedNumber  = func_num_args();
-        $this->assertSame($expectedNumber, $engineArguments);
+        $this->assertSame(count($arguments), $this->numberOfArgumentsInFrame(...$arguments));
     }
 
+    /**
+     * The arguments go to a method that declares only the first one, so its frame holds the rest as extra arguments
+     */
     #[DataProvider('argumentProvider')]
-    public function testGetArgument($firstPhpArgument)
+    public function testGetArgument(mixed $firstPhpArgument, mixed ...$otherArguments): void
+    {
+        $this->assertSame($firstPhpArgument, $this->firstArgumentInFrame($firstPhpArgument, ...$otherArguments));
+    }
+
+    private function numberOfArgumentsInFrame(): int
+    {
+        return Core::$executor->getExecutionState()->getNumberOfArguments();
+    }
+
+    /**
+     * Reads the argument while this frame is still alive: a ReflectionValue points into it
+     */
+    private function firstArgumentInFrame(mixed $firstArgument): mixed
     {
         // Be aware, that getArgument() can return only declared arguments, not extra one!
-        $firstArgument = Core::$executor->getExecutionState()->getArgument(0);
+        $engineArgument = Core::$executor->getExecutionState()->getArgument(0);
+        $this->assertInstanceOf(ReflectionValue::class, $engineArgument);
+        $engineArgument->getNativeValue($engineValue);
 
-        $firstArgument->getNativeValue($firstEngineValue);
-        $this->assertInstanceOf(ReflectionValue::class, $firstArgument);
-        $this->assertSame($firstPhpArgument, $firstEngineValue);
+        return $engineValue;
     }
 
     public static function argumentProvider(): array
