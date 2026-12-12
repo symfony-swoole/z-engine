@@ -1,0 +1,45 @@
+name: Tests
+
+# Every branch supports one PHP version (8.3_fixes PHP 8.3, and so on), and compose.yaml pins the image
+# to it, so this file is the same on every branch and runs that branch's version.
+on:
+  pull_request:
+  push:
+    branches:
+      - "*_fixes"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  phpunit:
+    name: PHPUnit (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Build the PHP image
+        run: docker compose build
+
+      - name: PHP version
+        run: docker compose run --rm php php -v
+
+      - name: Install dependencies
+        run: docker compose run --rm php composer update --no-interaction --no-progress
+
+      - name: PHPUnit
+        run: docker compose run --rm php vendor/bin/phpunit
