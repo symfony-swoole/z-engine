@@ -110,7 +110,7 @@ class ReflectionClass extends NativeReflectionClass
         $reflectionClass->initLowLevelStructures($classEntry);
         $classNameValue = StringEntry::fromCData($classEntry->name);
         try {
-            call_user_func([$reflectionClass, 'parent::__construct'], $classNameValue->getStringValue());
+            call_user_func($reflectionClass->__construct(...), $classNameValue->getStringValue());
         } catch (\ReflectionException $e) {
             // This can happen during the class-loading. But we still can work with it.
         }
@@ -121,9 +121,14 @@ class ReflectionClass extends NativeReflectionClass
     /**
      * @inheritDoc
      */
-    public function getName()
+    public function getName(): string
     {
         return StringEntry::fromCData($this->pointer->name)->getStringValue();
+    }
+
+    public function getProperty(string $name): ReflectionProperty
+    {
+        return new ReflectionProperty($this->getName(), $name);
     }
 
     /**
@@ -264,7 +269,7 @@ class ReflectionClass extends NativeReflectionClass
     /**
      * @inheritDoc
      */
-    public function getMethod($name)
+    public function getMethod($name): ReflectionMethod
     {
         $functionEntry = $this->methodTable->find(strtolower($name));
         if ($functionEntry === null) {
@@ -278,7 +283,7 @@ class ReflectionClass extends NativeReflectionClass
      * @inheritDoc
      * @return ReflectionMethod[]
      */
-    public function getMethods($filter = null)
+    public function getMethods($filter = null): array
     {
         $methods = [];
         foreach ($this->methodTable as $methodEntryValue) {
@@ -319,16 +324,6 @@ class ReflectionClass extends NativeReflectionClass
         $refMethod->setPublic();
 
         return $refMethod;
-    }
-
-    public function isInternal()
-    {
-        return ord($this->pointer->type) === Core::ZEND_INTERNAL_CLASS;
-    }
-
-    public function isUserDefined()
-    {
-        return ord($this->pointer->type) === Core::ZEND_USER_CLASS;
     }
 
     /**
@@ -456,10 +451,10 @@ class ReflectionClass extends NativeReflectionClass
     /**
      * @inheritDoc
      */
-    public function getParentClass(): ?ReflectionClass
+    public function getParentClass(): ReflectionClass|false
     {
         if (!$this->hasParentClass()) {
-            return null;
+            return false;
         }
 
         // For linked class we should look at parent name directly
@@ -603,7 +598,7 @@ class ReflectionClass extends NativeReflectionClass
      *
      * @return iterable|ReflectionValue[]
      */
-    public function getDefaultProperties(): iterable
+    public function getDefaultProperties(): array
     {
         $iterator = function () {
             $propertyIndex = 0;
@@ -640,7 +635,7 @@ class ReflectionClass extends NativeReflectionClass
      * @inheritDoc
      * @return ReflectionClassConstant
      */
-    public function getReflectionConstant($name)
+    public function getReflectionConstant($name): ReflectionClassConstant|false
     {
         $constantEntry = $this->constantsTable->find($name);
         if ($constantEntry === null) {
@@ -846,9 +841,10 @@ class ReflectionClass extends NativeReflectionClass
      */
     public function setCreateObjectHandler(Closure $handler): void
     {
-        // User handlers are only allowed with std_object_handler (when create_object handler is empty)
+        // Internal classes allocate their objects themselves, so only user classes can take a handler. A user class
+        // can already have one: a child of a class z-engine installed one for copies it from its parent.
         if ($this->isInternal()) {
-            trigger_error("Create object handler is available for user-defined classes only", E_USER_ERROR);
+            throw new \LogicException("Create object handler is available for user-defined classes only");
         }
         self::allocateClassObjectHandlers($this->getName());
 
