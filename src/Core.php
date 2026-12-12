@@ -82,40 +82,46 @@ class Core
     public const ZEND_ACC_IMPLICIT_ABSTRACT_CLASS = (1 <<  4); /*    |  X  |     |     |     */
     /*                                                               |     |     |     |     */
     /* Class has magic methods __get/__set/__unset/                  |     |     |     |     */
-    /* __isset that use guards                                       |     |     |     |     */
-    public const ZEND_ACC_USE_GUARDS =              (1 << 11); /*    |  X  |     |     |     */
+    /* __isset that use guards (moved in PHP 8.5, where 1 << 11 is   |     |     |     |     */
+    /* only ZEND_ACC_DEPRECATED)                                     |     |     |     |     */
+    public const ZEND_ACC_USE_GUARDS =              (PHP_VERSION_ID >= 80500 ? (1 << 30) : (1 << 11)); /*    |  X  |     |     |     */
     /*                                                               |     |     |     |     */
     /* Class constants updated                                       |     |     |     |     */
     public const ZEND_ACC_CONSTANTS_UPDATED =       (1 << 12); /*    |  X  |     |     |     */
     /*                                                               |     |     |     |     */
     /* Class extends another class                                   |     |     |     |     */
+    /** @deprecated PHP 8 has no such flag any more; its bit means something else now */
     public const ZEND_ACC_INHERITED =               (1 << 13); /*    |  X  |     |     |     */
     /*                                                               |     |     |     |     */
     /* Class implements interface(s);                                |     |     |     |     */
+    /** @deprecated PHP 8 has no such flag any more; its bit means something else now */
     public const ZEND_ACC_IMPLEMENT_INTERFACES =    (1 << 14); /*    |  X  |     |     |     */
     /*                                                               |     |     |     |     */
     /* Class uses trait(s);                                          |     |     |     |     */
+    /** @deprecated PHP 8 has no such flag any more; its bit means something else now */
     public const ZEND_ACC_IMPLEMENT_TRAITS =        (1 << 15); /*    |  X  |     |     |     */
     /*                                                               |     |     |     |     */
     /* User class has methods with static variables                  |     |     |     |     */
-    public const ZEND_HAS_STATIC_IN_METHODS =       (1 << 16); /*    |  X  |     |     |     */
+    public const ZEND_HAS_STATIC_IN_METHODS =       (1 << 14); /*    |  X  |     |     |     */
     /*                                                               |     |     |     |     */
     /* Whether all property types are resolved to CEs                |     |     |     |     */
+    /** @deprecated PHP 8 has no such flag any more; its bit means something else now */
     public const ZEND_ACC_PROPERTY_TYPES_RESOLVED = (1 << 17); /*    |  X  |     |     |     */
     /*                                                               |     |     |     |     */
     /* Children must reuse parent get_iterator();                    |     |     |     |     */
+    /** @deprecated PHP 8 has no such flag any more; its bit means something else now */
     public const ZEND_ACC_REUSE_GET_ITERATOR =      (1 << 18); /*    |  X  |     |     |     */
     /*                                                               |     |     |     |     */
     /* Parent class is resolved (CE);.                               |     |     |     |     */
-    public const ZEND_ACC_RESOLVED_PARENT =         (1 << 19); /*    |  X  |     |     |     */
+    public const ZEND_ACC_RESOLVED_PARENT =         (1 << 17); /*    |  X  |     |     |     */
     /*                                                               |     |     |     |     */
     /* Interfaces are resolved (CEs);.                               |     |     |     |     */
-    public const ZEND_ACC_RESOLVED_INTERFACES =     (1 << 20); /*    |  X  |     |     |     */
+    public const ZEND_ACC_RESOLVED_INTERFACES =     (1 << 18); /*    |  X  |     |     |     */
     /*                                                               |     |     |     |     */
     /* Class has unresolved variance obligations.                    |     |     |     |     */
-    public const ZEND_ACC_UNRESOLVED_VARIANCE =     (1 << 21); /*    |  X  |     |     |     */
+    public const ZEND_ACC_UNRESOLVED_VARIANCE =     (1 << 19); /*    |  X  |     |     |     */
     /*                                                               |     |     |     |     */
-    /* Function Flags (unused: 28...30);                             |     |     |     |     */
+    /* Function Flags                                               |     |     |     |     */
     /* ==============                                                |     |     |     |     */
     /*                                                               |     |     |     |     */
     /* deprecation flag                                              |     |     |     |     */
@@ -145,29 +151,30 @@ class Core
     public const ZEND_ACC_NEVER_CACHE =             (1 << 19); /*    |     |  X  |     |     */
     /*                                                               |     |     |     |     */
     /* Closure related                                               |     |     |     |     */
-    public const ZEND_ACC_CLOSURE =                 (1 << 20); /*    |     |  X  |     |     */
-    public const ZEND_ACC_FAKE_CLOSURE =            (1 << 21); /*    |     |  X  |     |     */
+    public const ZEND_ACC_CLOSURE =                 (1 << 22); /*    |     |  X  |     |     */
+    public const ZEND_ACC_FAKE_CLOSURE =            (1 << 23); /*    |     |  X  |     |     */
     /*                                                               |     |     |     |     */
     /* run_time_cache allocated on heap (user only);                 |     |     |     |     */
-    public const ZEND_ACC_HEAP_RT_CACHE =           (1 << 22); /*    |     |  X  |     |     */
+    public const ZEND_ACC_HEAP_RT_CACHE =           (1 << 26); /*    |     |  X  |     |     */
     /*                                                               |     |     |     |     */
     /* method flag used by Closure::__invoke();                      |     |     |     |     */
-    public const ZEND_ACC_USER_ARG_INFO =           (1 << 23); /*    |     |  X  |     |     */
+    public const ZEND_ACC_USER_ARG_INFO =           (1 << 26); /*    |     |  X  |     |     */
     /*                                                               |     |     |     |     */
     public const ZEND_ACC_GENERATOR =               (1 << 24); /*    |     |  X  |     |     */
     /*                                                               |     |     |     |     */
     public const ZEND_ACC_DONE_PASS_TWO =           (1 << 25); /*    |     |  X  |     |     */
     /*                                                               |     |     |     |     */
     /* internal function is allocated at arena (int only);           |     |     |     |     */
-    public const ZEND_ACC_ARENA_ALLOCATED =         (1 << 26); /*    |     |  X  |     |     */
+    public const ZEND_ACC_ARENA_ALLOCATED =         (1 << 25); /*    |     |  X  |     |     */
     /*                                                               |     |     |     |     */
     /* op_array is a clone of trait method                           |     |     |     |     */
-    public const ZEND_ACC_TRAIT_CLONE =             (1 << 27); /*    |     |  X  |     |     */
+    public const ZEND_ACC_TRAIT_CLONE =             (1 << 20); /*    |     |  X  |     |     */
     /*                                                               |     |     |     |     */
     /* functions is a constructor                                    |     |     |     |     */
-    public const ZEND_ACC_CTOR =                    (1 << 28); /*    |     |  X  |     |     */
+    public const ZEND_ACC_CTOR =                    (1 << 21); /*    |     |  X  |     |     */
     /*                                                               |     |     |     |     */
     /* function is a destructor                                      |     |     |     |     */
+    /** @deprecated PHP 8 has no such flag any more; its bit means something else now */
     public const ZEND_ACC_DTOR =                    (1 << 29); /*    |     |  X  |     |     */
     /*                                                               |     |     |     |     */
     /* op_array uses strict mode types                               |     |     |     |     */

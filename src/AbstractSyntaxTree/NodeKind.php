@@ -15,7 +15,7 @@ namespace ZEngine\AbstractSyntaxTree;
 /**
  * Declares possible AST nodes kind
  *
- * @see zend_ast.h:_zend_ast_kind
+ * @see zend_ast.h:_zend_ast_kind, for PHP 8.3, 8.4 and 8.5
  */
 class NodeKind
 {
@@ -23,126 +23,152 @@ class NodeKind
     private const AST_IS_LIST_SHIFT      = 7;
     private const AST_NUM_CHILDREN_SHIFT = 8;
 
-    public const AST_ZVAL     = 1 << self::AST_SPECIAL_SHIFT;
-    public const AST_CONSTANT = self::AST_ZVAL + 1;
-    public const AST_ZNODE    = self::AST_ZVAL + 2;
+    /*
+     * The kinds are numbered by their position in zend_ast.h's enum, which changes between PHP versions: 8.4 added the
+     * property hook nodes, and 8.5 added AST_OP_ARRAY, AST_CAST_VOID and AST_PIPE and removed AST_CLONE and AST_EXIT.
+     * A kind that the running PHP version does not have is -1, which no node carries.
+     */
 
-    /* declaration nodes */
-    public const AST_FUNC_DECL  = self::AST_ZVAL + 3;
-    public const AST_CLOSURE    = self::AST_ZVAL + 4;
-    public const AST_METHOD     = self::AST_ZVAL + 5;
-    public const AST_CLASS      = self::AST_ZVAL + 6;
-    public const AST_ARROW_FUNC = self::AST_ZVAL + 7;
+    /* special nodes */
+    public const AST_ZVAL                      = 64;
+    public const AST_CONSTANT                  = 65;
+    public const AST_OP_ARRAY                  = PHP_VERSION_ID >= 80500 ? 66 : -1; // PHP 8.5+
+    public const AST_ZNODE                     = PHP_VERSION_ID >= 80500 ? 67 : 66;
+    public const AST_FUNC_DECL                 = PHP_VERSION_ID >= 80500 ? 68 : 67;
+    public const AST_CLOSURE                   = PHP_VERSION_ID >= 80500 ? 69 : 68;
+    public const AST_METHOD                    = PHP_VERSION_ID >= 80500 ? 70 : 69;
+    public const AST_CLASS                     = PHP_VERSION_ID >= 80500 ? 71 : 70;
+    public const AST_ARROW_FUNC                = PHP_VERSION_ID >= 80500 ? 72 : 71;
+    public const AST_PROPERTY_HOOK             = PHP_VERSION_ID >= 80500 ? 73 : (PHP_VERSION_ID >= 80400 ? 72 : -1); // PHP 8.4+
 
     /* list nodes */
-    public const AST_ARG_LIST          = 1 << self::AST_IS_LIST_SHIFT;
-    public const AST_ARRAY             = self::AST_ARG_LIST + 1;
-    public const AST_ENCAPS_LIST       = self::AST_ARG_LIST + 2;
-    public const AST_EXPR_LIST         = self::AST_ARG_LIST + 3;
-    public const AST_STMT_LIST         = self::AST_ARG_LIST + 4;
-    public const AST_IF                = self::AST_ARG_LIST + 5;
-    public const AST_SWITCH_LIST       = self::AST_ARG_LIST + 6;
-    public const AST_CATCH_LIST        = self::AST_ARG_LIST + 7;
-    public const AST_PARAM_LIST        = self::AST_ARG_LIST + 8;
-    public const AST_CLOSURE_USES      = self::AST_ARG_LIST + 9;
-    public const AST_PROP_DECL         = self::AST_ARG_LIST + 10;
-    public const AST_CONST_DECL        = self::AST_ARG_LIST + 11;
-    public const AST_CLASS_CONST_DECL  = self::AST_ARG_LIST + 12;
-    public const AST_NAME_LIST         = self::AST_ARG_LIST + 13;
-    public const AST_TRAIT_ADAPTATIONS = self::AST_ARG_LIST + 14;
-    public const AST_USE               = self::AST_ARG_LIST + 15;
+    public const AST_ARG_LIST                  = 128;
+    public const AST_ARRAY                     = 129;
+    public const AST_ENCAPS_LIST               = 130;
+    public const AST_EXPR_LIST                 = 131;
+    public const AST_STMT_LIST                 = 132;
+    public const AST_IF                        = 133;
+    public const AST_SWITCH_LIST               = 134;
+    public const AST_CATCH_LIST                = 135;
+    public const AST_PARAM_LIST                = 136;
+    public const AST_CLOSURE_USES              = 137;
+    public const AST_PROP_DECL                 = 138;
+    public const AST_CONST_DECL                = 139;
+    public const AST_CLASS_CONST_DECL          = 140;
+    public const AST_NAME_LIST                 = 141;
+    public const AST_TRAIT_ADAPTATIONS         = 142;
+    public const AST_USE                       = 143;
+    public const AST_TYPE_UNION                = 144;
+    public const AST_TYPE_INTERSECTION         = 145;
+    public const AST_ATTRIBUTE_LIST            = 146;
+    public const AST_ATTRIBUTE_GROUP           = 147;
+    public const AST_MATCH_ARM_LIST            = 148;
+    public const AST_MODIFIER_LIST             = 149;
 
     /* 0 child nodes */
-    public const AST_MAGIC_CONST    = 0 << self::AST_NUM_CHILDREN_SHIFT;
-    public const AST_TYPE           = self::AST_MAGIC_CONST + 1;
-    public const AST_CONSTANT_CLASS = self::AST_MAGIC_CONST + 2;
+    public const AST_MAGIC_CONST               = 0;
+    public const AST_TYPE                      = 1;
+    public const AST_CONSTANT_CLASS            = 2;
+    public const AST_CALLABLE_CONVERT          = 3;
 
     /* 1 child node */
-    public const AST_VAR             = 1 << self::AST_NUM_CHILDREN_SHIFT;
-    public const AST_CONST           = self::AST_VAR + 1;
-    public const AST_UNPACK          = self::AST_VAR + 2;
-    public const AST_UNARY_PLUS      = self::AST_VAR + 3;
-    public const AST_UNARY_MINUS     = self::AST_VAR + 4;
-    public const AST_CAST            = self::AST_VAR + 5;
-    public const AST_EMPTY           = self::AST_VAR + 6;
-    public const AST_ISSET           = self::AST_VAR + 7;
-    public const AST_SILENCE         = self::AST_VAR + 8;
-    public const AST_SHELL_EXEC      = self::AST_VAR + 9;
-    public const AST_CLONE           = self::AST_VAR + 10;
-    public const AST_EXIT            = self::AST_VAR + 11;
-    public const AST_PRINT           = self::AST_VAR + 12;
-    public const AST_INCLUDE_OR_EVAL = self::AST_VAR + 13;
-    public const AST_UNARY_OP        = self::AST_VAR + 14;
-    public const AST_PRE_INC         = self::AST_VAR + 15;
-    public const AST_PRE_DEC         = self::AST_VAR + 16;
-    public const AST_POST_INC        = self::AST_VAR + 17;
-    public const AST_POST_DEC        = self::AST_VAR + 18;
-    public const AST_YIELD_FROM      = self::AST_VAR + 19;
-    public const AST_CLASS_NAME      = self::AST_VAR + 20;
-
-    public const AST_GLOBAL        = self::AST_VAR + 21;
-    public const AST_UNSET         = self::AST_VAR + 22;
-    public const AST_RETURN        = self::AST_VAR + 23;
-    public const AST_LABEL         = self::AST_VAR + 24;
-    public const AST_REF           = self::AST_VAR + 25;
-    public const AST_HALT_COMPILER = self::AST_VAR + 26;
-    public const AST_ECHO          = self::AST_VAR + 27;
-    public const AST_THROW         = self::AST_VAR + 28;
-    public const AST_GOTO          = self::AST_VAR + 29;
-    public const AST_BREAK         = self::AST_VAR + 30;
-    public const AST_CONTINUE      = self::AST_VAR + 31;
+    public const AST_VAR                       = 256;
+    public const AST_CONST                     = 257;
+    public const AST_UNPACK                    = 258;
+    public const AST_UNARY_PLUS                = 259;
+    public const AST_UNARY_MINUS               = 260;
+    public const AST_CAST                      = 261;
+    public const AST_CAST_VOID                 = PHP_VERSION_ID >= 80500 ? 262 : -1; // PHP 8.5+
+    public const AST_EMPTY                     = PHP_VERSION_ID >= 80500 ? 263 : 262;
+    public const AST_ISSET                     = PHP_VERSION_ID >= 80500 ? 264 : 263;
+    public const AST_SILENCE                   = PHP_VERSION_ID >= 80500 ? 265 : 264;
+    public const AST_SHELL_EXEC                = PHP_VERSION_ID >= 80500 ? 266 : 265;
+    public const AST_CLONE                     = PHP_VERSION_ID >= 80500 ? -1 : 266; // up to PHP 8.4
+    public const AST_EXIT                      = PHP_VERSION_ID >= 80500 ? -1 : 267; // up to PHP 8.4
+    public const AST_PRINT                     = PHP_VERSION_ID >= 80500 ? 267 : 268;
+    public const AST_INCLUDE_OR_EVAL           = PHP_VERSION_ID >= 80500 ? 268 : 269;
+    public const AST_UNARY_OP                  = PHP_VERSION_ID >= 80500 ? 269 : 270;
+    public const AST_PRE_INC                   = PHP_VERSION_ID >= 80500 ? 270 : 271;
+    public const AST_PRE_DEC                   = PHP_VERSION_ID >= 80500 ? 271 : 272;
+    public const AST_POST_INC                  = PHP_VERSION_ID >= 80500 ? 272 : 273;
+    public const AST_POST_DEC                  = PHP_VERSION_ID >= 80500 ? 273 : 274;
+    public const AST_YIELD_FROM                = PHP_VERSION_ID >= 80500 ? 274 : 275;
+    public const AST_CLASS_NAME                = PHP_VERSION_ID >= 80500 ? 275 : 276;
+    public const AST_GLOBAL                    = PHP_VERSION_ID >= 80500 ? 276 : 277;
+    public const AST_UNSET                     = PHP_VERSION_ID >= 80500 ? 277 : 278;
+    public const AST_RETURN                    = PHP_VERSION_ID >= 80500 ? 278 : 279;
+    public const AST_LABEL                     = PHP_VERSION_ID >= 80500 ? 279 : 280;
+    public const AST_REF                       = PHP_VERSION_ID >= 80500 ? 280 : 281;
+    public const AST_HALT_COMPILER             = PHP_VERSION_ID >= 80500 ? 281 : 282;
+    public const AST_ECHO                      = PHP_VERSION_ID >= 80500 ? 282 : 283;
+    public const AST_THROW                     = PHP_VERSION_ID >= 80500 ? 283 : 284;
+    public const AST_GOTO                      = PHP_VERSION_ID >= 80500 ? 284 : 285;
+    public const AST_BREAK                     = PHP_VERSION_ID >= 80500 ? 285 : 286;
+    public const AST_CONTINUE                  = PHP_VERSION_ID >= 80500 ? 286 : 287;
+    public const AST_PROPERTY_HOOK_SHORT_BODY  = PHP_VERSION_ID >= 80500 ? 287 : (PHP_VERSION_ID >= 80400 ? 288 : -1); // PHP 8.4+
 
     /* 2 child nodes */
-    public const AST_DIM             = 2 << self::AST_NUM_CHILDREN_SHIFT;
-    public const AST_PROP            = self::AST_DIM + 1;
-    public const AST_STATIC_PROP     = self::AST_DIM + 2;
-    public const AST_CALL            = self::AST_DIM + 3;
-    public const AST_CLASS_CONST     = self::AST_DIM + 4;
-    public const AST_ASSIGN          = self::AST_DIM + 5;
-    public const AST_ASSIGN_REF      = self::AST_DIM + 6;
-    public const AST_ASSIGN_OP       = self::AST_DIM + 7;
-    public const AST_BINARY_OP       = self::AST_DIM + 8;
-    public const AST_GREATER         = self::AST_DIM + 9;
-    public const AST_GREATER_EQUAL   = self::AST_DIM + 10;
-    public const AST_AND             = self::AST_DIM + 11;
-    public const AST_OR              = self::AST_DIM + 12;
-    public const AST_ARRAY_ELEM      = self::AST_DIM + 13;
-    public const AST_NEW             = self::AST_DIM + 14;
-    public const AST_INSTANCEOF      = self::AST_DIM + 15;
-    public const AST_YIELD           = self::AST_DIM + 16;
-    public const AST_COALESCE        = self::AST_DIM + 17;
-    public const AST_ASSIGN_COALESCE = self::AST_DIM + 18;
-
-    public const AST_STATIC           = self::AST_DIM + 19;
-    public const AST_WHILE            = self::AST_DIM + 20;
-    public const AST_DO_WHILE         = self::AST_DIM + 21;
-    public const AST_IF_ELEM          = self::AST_DIM + 22;
-    public const AST_SWITCH           = self::AST_DIM + 23;
-    public const AST_SWITCH_CASE      = self::AST_DIM + 24;
-    public const AST_DECLARE          = self::AST_DIM + 25;
-    public const AST_USE_TRAIT        = self::AST_DIM + 26;
-    public const AST_TRAIT_PRECEDENCE = self::AST_DIM + 27;
-    public const AST_METHOD_REFERENCE = self::AST_DIM + 28;
-    public const AST_NAMESPACE        = self::AST_DIM + 29;
-    public const AST_USE_ELEM         = self::AST_DIM + 30;
-    public const AST_TRAIT_ALIAS      = self::AST_DIM + 31;
-    public const AST_GROUP_USE        = self::AST_DIM + 32;
-    public const AST_PROP_GROUP       = self::AST_DIM + 33;
+    public const AST_DIM                       = 512;
+    public const AST_PROP                      = 513;
+    public const AST_NULLSAFE_PROP             = 514;
+    public const AST_STATIC_PROP               = 515;
+    public const AST_CALL                      = 516;
+    public const AST_CLASS_CONST               = 517;
+    public const AST_ASSIGN                    = 518;
+    public const AST_ASSIGN_REF                = 519;
+    public const AST_ASSIGN_OP                 = 520;
+    public const AST_BINARY_OP                 = 521;
+    public const AST_GREATER                   = 522;
+    public const AST_GREATER_EQUAL             = 523;
+    public const AST_AND                       = 524;
+    public const AST_OR                        = 525;
+    public const AST_ARRAY_ELEM                = 526;
+    public const AST_NEW                       = 527;
+    public const AST_INSTANCEOF                = 528;
+    public const AST_YIELD                     = 529;
+    public const AST_COALESCE                  = 530;
+    public const AST_ASSIGN_COALESCE           = 531;
+    public const AST_STATIC                    = 532;
+    public const AST_WHILE                     = 533;
+    public const AST_DO_WHILE                  = 534;
+    public const AST_IF_ELEM                   = 535;
+    public const AST_SWITCH                    = 536;
+    public const AST_SWITCH_CASE               = 537;
+    public const AST_DECLARE                   = 538;
+    public const AST_USE_TRAIT                 = 539;
+    public const AST_TRAIT_PRECEDENCE          = 540;
+    public const AST_METHOD_REFERENCE          = 541;
+    public const AST_NAMESPACE                 = 542;
+    public const AST_USE_ELEM                  = 543;
+    public const AST_TRAIT_ALIAS               = 544;
+    public const AST_GROUP_USE                 = 545;
+    public const AST_ATTRIBUTE                 = 546;
+    public const AST_MATCH                     = 547;
+    public const AST_MATCH_ARM                 = 548;
+    public const AST_NAMED_ARG                 = 549;
+    public const AST_PARENT_PROPERTY_HOOK_CALL = PHP_VERSION_ID >= 80400 ? 550 : -1; // PHP 8.4+
+    public const AST_PIPE                      = PHP_VERSION_ID >= 80500 ? 551 : -1; // PHP 8.5+
 
     /* 3 child nodes */
-    public const AST_METHOD_CALL = 3 << self::AST_NUM_CHILDREN_SHIFT;
-    public const AST_STATIC_CALL = self::AST_METHOD_CALL + 1;
-    public const AST_CONDITIONAL = self::AST_METHOD_CALL + 2;
-
-    public const AST_TRY        = self::AST_METHOD_CALL + 3;
-    public const AST_CATCH      = self::AST_METHOD_CALL + 4;
-    public const AST_PARAM      = self::AST_METHOD_CALL + 5;
-    public const AST_PROP_ELEM  = self::AST_METHOD_CALL + 6;
-    public const AST_CONST_ELEM = self::AST_METHOD_CALL + 7;
+    public const AST_METHOD_CALL               = 768;
+    public const AST_NULLSAFE_METHOD_CALL      = 769;
+    public const AST_STATIC_CALL               = 770;
+    public const AST_CONDITIONAL               = 771;
+    public const AST_TRY                       = 772;
+    public const AST_CATCH                     = 773;
+    public const AST_PROP_GROUP                = 774;
+    public const AST_CONST_ELEM                = PHP_VERSION_ID >= 80400 ? 775 : 776;
+    public const AST_CLASS_CONST_GROUP         = PHP_VERSION_ID >= 80400 ? 776 : 777;
+    public const AST_CONST_ENUM_INIT           = PHP_VERSION_ID >= 80400 ? 777 : 778;
 
     /* 4 child nodes */
-    public const AST_FOR = 4 << self::AST_NUM_CHILDREN_SHIFT;
-    public const AST_FOREACH = self::AST_FOR + 1;
+    public const AST_FOR                       = 1024;
+    public const AST_FOREACH                   = 1025;
+    public const AST_ENUM_CASE                 = 1026;
+    public const AST_PROP_ELEM                 = PHP_VERSION_ID >= 80400 ? 1027 : 775;
+
+    /* 6 child nodes */
+    public const AST_PARAM                     = PHP_VERSION_ID >= 80400 ? 1536 : 1280;
 
     /**
      * Cache of constant names (reversed)

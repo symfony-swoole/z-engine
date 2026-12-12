@@ -17,9 +17,13 @@ namespace ZEngine\Type;
  */
 interface ReferenceCountedInterface
 {
+    /**
+     * @deprecated PHP 8 inverted this bit: it is GC_NOT_COLLECTABLE now
+     */
     public const GC_COLLECTABLE      = (1 << 4);
+    public const GC_NOT_COLLECTABLE  = (1 << 4);
     public const GC_PROTECTED        = (1 << 5); // used for recursion detection
-    public const GC_IMMUTABLE        = (1 << 6); // can't be canged in place
+    public const GC_IMMUTABLE        = (1 << 6); // can't be changed in place
     public const GC_PERSISTENT       = (1 << 7); // allocated using malloc
     public const GC_PERSISTENT_LOCAL = (1 << 8); // persistent, but thread-local
 

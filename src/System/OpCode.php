@@ -21,6 +21,7 @@ use ZEngine\Core;
  */
 final class OpCode
 {
+    /* An opcode that the running PHP version does not have is -1, which no opline carries. */
     public const NOP = 0;
 
     public const ADD                        = 1;
@@ -67,6 +68,7 @@ final class OpCode
     public const JMP                        = 42;
     public const JMPZ                       = 43;
     public const JMPNZ                      = 44;
+    /** @deprecated PHP 8.2 removed it, so no opcode has this number any more */
     public const JMPZNZ                     = 45;
     public const JMPZ_EX                    = 46;
     public const JMPNZ_EX                   = 47;
@@ -101,7 +103,7 @@ final class OpCode
     public const UNSET_OBJ                  = 76;
     public const FE_RESET_R                 = 77;
     public const FE_FETCH_R                 = 78;
-    public const EXIT                       = 79;
+    public const EXIT                       = PHP_VERSION_ID >= 80400 ? -1 : 79; // up to PHP 8.3: 8.4 compiles exit() as a function call
     public const FETCH_R                    = 80;
     public const FETCH_DIM_R                = 81;
     public const FETCH_OBJ_R                = 82;
@@ -216,12 +218,25 @@ final class OpCode
     public const GET_CLASS                  = 191;
     public const GET_CALLED_CLASS           = 192;
     public const GET_TYPE                   = 193;
+    /** @deprecated misspelled, use ARRAY_KEY_EXISTS */
     public const ARRAY_KEY_EXIST            = 194;
+    public const ARRAY_KEY_EXISTS           = 194;
     public const MATCH                      = 195;
     public const CASE_STRICT                = 196;
     public const MATCH_ERROR                = 197;
     public const JMP_NULL                   = 198;
     public const CHECK_UNDEF_ARGS           = 199;
+    public const FETCH_GLOBALS              = 200;
+    public const VERIFY_NEVER_TYPE          = 201;
+    public const CALLABLE_CONVERT           = 202;
+    public const BIND_INIT_STATIC_OR_JMP    = 203;
+    public const FRAMELESS_ICALL_0          = PHP_VERSION_ID >= 80400 ? 204 : -1; // PHP 8.4+
+    public const FRAMELESS_ICALL_1          = PHP_VERSION_ID >= 80400 ? 205 : -1; // PHP 8.4+
+    public const FRAMELESS_ICALL_2          = PHP_VERSION_ID >= 80400 ? 206 : -1; // PHP 8.4+
+    public const FRAMELESS_ICALL_3          = PHP_VERSION_ID >= 80400 ? 207 : -1; // PHP 8.4+
+    public const JMP_FRAMELESS              = PHP_VERSION_ID >= 80400 ? 208 : -1; // PHP 8.4+
+    public const INIT_PARENT_PROPERTY_HOOK_CALL = PHP_VERSION_ID >= 80400 ? 209 : -1; // PHP 8.4+
+    public const DECLARE_ATTRIBUTED_CONST   = PHP_VERSION_ID >= 80500 ? 210 : -1; // PHP 8.5+
 
     /**
      * Reversed class constants, containing names by number
