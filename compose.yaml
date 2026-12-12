@@ -3,10 +3,16 @@
 #   docker compose run --rm php composer update
 #   docker compose run --rm php vendor/bin/phpunit
 #
-# The image is built for the machine's own architecture. INSTALL_XDEBUG=1 builds it with Xdebug,
-# which then still needs XDEBUG_MODE (debug, for example) to do anything.
+# php is built for the machine's own architecture; php-amd64 is the same image for x86_64, which on an
+# arm64 machine runs emulated (slower), for checking the x86_64 struct layouts locally:
+#
+#   docker compose run --rm php-amd64 vendor/bin/phpunit
+#
+# Both share vendor/, which holds no native code, so one composer update serves both.
+# INSTALL_XDEBUG=1 builds the images with Xdebug, which then still needs XDEBUG_MODE (debug, for
+# example) to do anything.
 services:
-  php:
+  php: &php
     build:
       context: .
       args:
@@ -18,3 +24,8 @@ services:
     environment:
       COMPOSER_MEMORY_LIMIT: "-1"
       XDEBUG_MODE: ${XDEBUG_MODE:-off}
+
+  php-amd64:
+    <<: *php
+    platform: linux/amd64
+    image: z-engine-php:8.4-amd64
