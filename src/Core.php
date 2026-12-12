@@ -244,7 +244,7 @@ class Core
                 throw new \RuntimeException('Preload mode requires that you call Core::preload before');
             }
             // If not, then load definitions by hand
-            $definition = file_get_contents(DefinitionLoader::wrap(__DIR__.'/../include/engine_x64_nts.h'));
+            $definition = file_get_contents(DefinitionLoader::wrap(self::definitionFile()));
             $arguments  = [$definition];
 
             // For Windows platform we should load symbols from the shared php7.dll library
@@ -269,7 +269,7 @@ class Core
      */
     public static function preload()
     {
-        $definition = file_get_contents(DefinitionLoader::wrap(__DIR__.'/../include/engine_x64_nts.h'));
+        $definition = file_get_contents(DefinitionLoader::wrap(self::definitionFile()));
         try {
             $tempFile = tempnam(sys_get_temp_dir(), 'php_ffi');
             file_put_contents($tempFile, $definition);
@@ -280,6 +280,26 @@ class Core
 
         // Performs initialization of properties, otherwise we will get an error about uninitialized properties
         Core::init();
+    }
+
+    /**
+     * Returns the engine definitions for the running PHP version
+     *
+     * The engine's structures change between PHP versions, so every supported version has its own copy of
+     * them in include/<major>.<minor>/. A version without one is not supported.
+     */
+    private static function definitionFile(): string
+    {
+        $version = PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
+        $file    = __DIR__ . '/../include/' . $version . '/engine_x64_nts.h';
+        if (!is_file($file)) {
+            $supported = array_map('basename', glob(__DIR__ . '/../include/*', GLOB_ONLYDIR) ?: []);
+            throw new \RuntimeException(
+                'PHP ' . $version . ' is not supported, only ' . implode(', ', $supported) . ' are'
+            );
+        }
+
+        return $file;
     }
 
     /**
