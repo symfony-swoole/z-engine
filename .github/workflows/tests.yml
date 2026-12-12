@@ -33,7 +33,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Build the PHP image
-        run: docker compose build
+        run: docker compose build php
 
       - name: PHP version
         run: docker compose run --rm php php -v
