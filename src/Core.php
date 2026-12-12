@@ -244,24 +244,32 @@ class Core
             throw new \RuntimeException('Only x64 non thread-safe versions of PHP are supported');
         }
 
-        try {
-            $engine = FFI::scope('ZEngine');
-        } catch (FFI\Exception $e) {
-            if (ini_get('ffi.enable') === 'preload' && PHP_SAPI !== 'cli') {
-                throw new \RuntimeException('Preload mode requires that you call Core::preload before');
-            }
-            // If not, then load definitions by hand
-            $definition = file_get_contents(DefinitionLoader::wrap(self::definitionFile()));
-            $arguments  = [$definition];
+        self::assertFfiLoaded();
 
-            // For Windows platform we should load symbols from the shared php7.dll library
-            if ($isWindowsPlatform) {
-                $arguments[] = 'php' . PHP_MAJOR_VERSION . '.dll';
-            }
+        // A repeated call reuses the binding: a second FFI::cdef() would replace it, and freeing the
+        // first FFI object frees the type data of every CData created with it (hooks, entries, modules)
+        if (isset(self::$engine)) {
+            $engine = self::$engine;
+        } else {
+            try {
+                $engine = FFI::scope('ZEngine');
+            } catch (FFI\Exception $e) {
+                if (ini_get('ffi.enable') === 'preload' && PHP_SAPI !== 'cli') {
+                    throw new \RuntimeException('Preload mode requires that you call Core::preload before');
+                }
+                // If not, then load definitions by hand
+                $definition = file_get_contents(DefinitionLoader::wrap(self::definitionFile()));
+                $arguments  = [$definition];
 
-            $engine = FFI::cdef(...$arguments);
+                // For Windows platform we should load symbols from the shared php7.dll library
+                if ($isWindowsPlatform) {
+                    $arguments[] = 'php' . PHP_MAJOR_VERSION . '.dll';
+                }
+
+                $engine = FFI::cdef(...$arguments);
+            }
+            self::$engine = $engine;
         }
-        self::$engine = $engine;
 
         assert(!$isThreadSafe, 'Following properties available only for non thread-safe version');
         self::$executor = new Executor($engine->executor_globals);
@@ -276,6 +284,7 @@ class Core
      */
     public static function preload()
     {
+        self::assertFfiLoaded();
         $definition = file_get_contents(DefinitionLoader::wrap(self::definitionFile()));
         try {
             $tempFile = tempnam(sys_get_temp_dir(), 'php_ffi');
@@ -287,6 +296,19 @@ class Core
 
         // Performs initialization of properties, otherwise we will get an error about uninitialized properties
         Core::init();
+    }
+
+    /**
+     * Without the ffi extension every entry point fails with an opaque "Class "FFI" not found"
+     */
+    private static function assertFfiLoaded(): void
+    {
+        if (!extension_loaded('ffi')) {
+            throw new \RuntimeException(
+                'z-engine requires the ffi extension: install it and enable it with ffi.enable=1 '
+                . '(or ffi.enable=preload with an opcache.preload script that calls Core::preload())'
+            );
+        }
     }
 
     /**

@@ -150,10 +150,12 @@ abstract class AbstractModule extends ReflectionExtension implements ModuleInter
         if ($prefixName !== false) {
             $className = $prefixName;
         }
-        // Converts camelCase to snake_case
-        $moduleName = strtolower(preg_replace_callback('/([a-z])([A-Z])/', function ($match) {
+        // Converts camelCase to snake_case; preg_replace_callback() returns null on a PCRE error,
+        // and strtolower(null) is deprecated since PHP 8.1, so the unsplit class name is used then
+        $snakeCased = preg_replace_callback('/([a-z])([A-Z])/', function ($match) {
             return $match[1] . '_' . $match[2];
-        }, $className));
+        }, $className);
+        $moduleName = strtolower($snakeCased ?? $className);
 
         return $moduleName;
     }

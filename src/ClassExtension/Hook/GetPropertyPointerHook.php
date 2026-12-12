@@ -68,8 +68,12 @@ class GetPropertyPointerHook extends AbstractPropertyHook
         $cacheSlot = $this->cacheSlot;
 
         $previousScope = Core::$executor->setFakeScope($object->ce);
-        $result        = ($originalHandler)($object, $member, $type, $cacheSlot);
-        Core::$executor->setFakeScope($previousScope);
+        try {
+            $result = ($originalHandler)($object, $member, $type, $cacheSlot);
+        } finally {
+            // EG(fake_scope) is request-global: restore it even when the original handler throws
+            Core::$executor->setFakeScope($previousScope);
+        }
 
         return $result;
     }

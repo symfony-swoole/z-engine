@@ -75,8 +75,12 @@ class ReadPropertyHook extends AbstractPropertyHook
         $rv        = $this->rv;
 
         $previousScope = Core::$executor->setFakeScope($object->ce);
-        $result        = ($originalHandler)($object, $member, $type, $cacheSlot, $rv);
-        Core::$executor->setFakeScope($previousScope);
+        try {
+            $result = ($originalHandler)($object, $member, $type, $cacheSlot, $rv);
+        } finally {
+            // EG(fake_scope) is request-global: restore it even when the original handler throws
+            Core::$executor->setFakeScope($previousScope);
+        }
 
         ReflectionValue::fromValueEntry($result)->getNativeValue($phpResult);
 

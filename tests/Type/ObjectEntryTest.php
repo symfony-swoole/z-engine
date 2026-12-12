@@ -66,4 +66,22 @@ class ObjectEntryTest extends TestCase
         // This is required to prevent a ZEND_ASSERT(EG(objects_store).object_buckets != NULL) during shutdown
         $objectEntry->setHandle($originalHandle);
     }
+
+    public function testDebugInfoShowsDynamicPropertiesAddedLater(): void
+    {
+        $instance    = new \stdClass();
+        $objectEntry = new ObjectEntry($instance);
+        // A plain stdClass has no properties table until its first dynamic property
+        $this->assertArrayNotHasKey('properties', $objectEntry->__debugInfo());
+
+        $instance->added = 42;
+
+        $debugInfo = $objectEntry->__debugInfo();
+        $this->assertArrayHasKey('properties', $debugInfo);
+        $this->assertInstanceOf(HashTable::class, $debugInfo['properties']);
+        $addedValue = $debugInfo['properties']->find('added');
+        $this->assertNotNull($addedValue);
+        $addedValue->getNativeValue($nativeValue);
+        $this->assertSame(42, $nativeValue);
+    }
 }

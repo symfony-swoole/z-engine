@@ -53,7 +53,11 @@ class UnsetPropertyHook extends AbstractPropertyHook
         $cacheSlot = $this->cacheSlot;
 
         $previousScope = Core::$executor->setFakeScope(Core::$executor->getExecutionState()->getThis()->getRawObject()->ce);
-        ($originalHandler)($object, $member, $cacheSlot);
-        Core::$executor->setFakeScope($previousScope);
+        try {
+            ($originalHandler)($object, $member, $cacheSlot);
+        } finally {
+            // EG(fake_scope) is request-global: restore it even when the original handler throws
+            Core::$executor->setFakeScope($previousScope);
+        }
     }
 }

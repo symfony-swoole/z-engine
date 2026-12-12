@@ -159,6 +159,17 @@ class ReflectionClassTest extends TestCase
         $this->assertContains(TestInterface::class, $this->refClass->getInterfaceNames());
     }
 
+    #[RunInSeparateProcess]
+    #[Group('internal')]
+    public function testAddInterfacesAcceptsLeadingBackslash(): void
+    {
+        $object = new TestClass();
+
+        // interface_exists() accepts a fully qualified name, the class table key has no backslash
+        $this->refClass->addInterfaces('\\' . TestInterface::class);
+        $this->assertInstanceOf(TestInterface::class, $object);
+    }
+
     /**
      * @depends testAddInterfaces
      * @group internal
@@ -276,7 +287,9 @@ class ReflectionClassTest extends TestCase
                 case ReflectionValue::IS_STRING:
                     return 'test';
                 case ReflectionValue::_IS_BOOL:
-                    return false;
+                    // The engine takes a boolean cast result only as IS_TRUE/IS_FALSE: a bool cast
+                    // misrouted into the numeric branch returns long(1), which reads as false
+                    return true;
             }
             throw new \UnexpectedValueException("Unknown type " . ReflectionValue::name($castType));
         });
@@ -289,8 +302,53 @@ class ReflectionClassTest extends TestCase
         $string = (string)$testClass;
         $this->assertSame('test', $string);
         $bool = (bool)$testClass;
-        $this->assertSame(false, $bool);
+        $this->assertTrue($bool);
         $this->markTestIncomplete('Initialization object handler brings segfaults thus run it separately');
+    }
+
+    #[RunInSeparateProcess]
+    public function testCastObjectHandlerFallsThroughToEngineDefault(): void
+    {
+        $handler = Closure::fromCallable([ObjectCreateTrait::class, '__init']);
+        $this->refClass->setCreateObjectHandler($handler);
+        $this->refClass->setCastObjectHandler(function (CastObjectHook $hook) {
+            // The naive fall-through: defer every cast to the engine and hand back its result
+            $hook->proceed();
+
+            return $hook->getResult();
+        });
+        $instance = new TestClass();
+
+        // The default handler casts objects to bool, so the fall-through must yield its value
+        $this->assertTrue(self::castToBool($instance));
+
+        // A numeric cast fails in the default handler without writing the retval slot: the failure must
+        // reach the engine, which warns and substitutes 1
+        $warnings = [];
+        set_error_handler(static function (int $code, string $message) use (&$warnings): bool {
+            $warnings[] = $message;
+
+            return true;
+        });
+        try {
+            $long = (int)$instance;
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame(1, $long);
+        $this->assertSame(['Object of class ' . TestClass::class . ' could not be converted to int'], $warnings);
+    }
+
+    /**
+     * Casts through the engine's cast_object path at runtime (a literal (bool) of an object is constant)
+     */
+    private static function castToBool(object $instance): bool
+    {
+        $value = $instance;
+        settype($value, 'boolean');
+
+        return $value;
     }
 
     #[RunInSeparateProcess]
@@ -310,6 +368,32 @@ class ReflectionClassTest extends TestCase
         // This check address https://github.com/lisachenko/z-engine/issues/32
         $secret = $instance->tellSecret();
         $this->assertSame(100500 * 2, $secret);
+    }
+
+    #[RunInSeparateProcess]
+    public function testReadPropertyHandlerRestoresFakeScopeWhenProceedThrows(): void
+    {
+        $handler = Closure::fromCallable([ObjectCreateTrait::class, '__init']);
+        $this->refClass->setCreateObjectHandler($handler);
+        $caught = null;
+        $this->refClass->setReadPropertyHandler(function (ReadPropertyHook $hook) use (&$caught) {
+            try {
+                return $hook->proceed();
+            } catch (\Error $error) {
+                $caught = $error;
+
+                return null;
+            }
+        });
+        $instance = new TestClass();
+        unset($instance->property);
+
+        // The default handler throws for an uninitialized typed property while the fake scope is set
+        $instance->property;
+
+        $this->assertInstanceOf(\Error::class, $caught);
+        $this->assertStringContainsString('must not be accessed before initialization', $caught->getMessage());
+        $this->assertNull(Core::$executor->setFakeScope(null), 'EG(fake_scope) must be restored');
     }
 
     #[RunInSeparateProcess]

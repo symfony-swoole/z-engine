@@ -87,8 +87,12 @@ class GetPropertiesForHook extends AbstractHook
         $purpose = $this->purpose;
 
         $previousScope = Core::$executor->setFakeScope($object->ce);
-        $result        = ($originalHandler)($object, $purpose);
-        Core::$executor->setFakeScope($previousScope);
+        try {
+            $result = ($originalHandler)($object, $purpose);
+        } finally {
+            // EG(fake_scope) is request-global: restore it even when the original handler throws
+            Core::$executor->setFakeScope($previousScope);
+        }
 
         return $result;
     }

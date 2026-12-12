@@ -187,20 +187,29 @@ class ReflectionClass extends NativeReflectionClass
         // If this class is internal then we should use persistent memory
         // If this class is user-defined and we are not in CLI, then use persistent memory, otherwise non-persistent
         $isPersistent = $this->isInternal() || PHP_SAPI !== 'cli';
-        $memory       = Core::new("zend_class_entry *[$numResultInterfaces]", false, $isPersistent);
 
+        // Resolve every interface before allocating, so a failed lookup leaks no memory. The class
+        // table is keyed by the lowercased name WITHOUT a leading backslash, while interface_exists()
+        // accepts one - an unguarded find() returned null for '\\Countable' and crashed on it.
+        $interfaceClasses = [];
+        foreach ($interfacesToAdd as $interfaceName) {
+            if (!interface_exists($interfaceName)) {
+                throw new \ReflectionException("Interface {$interfaceName} was not found");
+            }
+            $classValueEntry = Core::$executor->classTable->find(strtolower(ltrim($interfaceName, '\\')));
+            if ($classValueEntry === null) {
+                throw new \ReflectionException("Interface {$interfaceName} was not found in the engine");
+            }
+            $interfaceClasses[] = $classValueEntry->getRawClass();
+        }
+
+        $memory    = Core::new("zend_class_entry *[$numResultInterfaces]", false, $isPersistent);
         $itemsSize = Core::sizeof(Core::type('zend_class_entry *'));
         if ($totalInterfaces > 0) {
             Core::memcpy($memory, $this->pointer->interfaces, $itemsSize * $totalInterfaces);
         }
-        for ($position = $totalInterfaces, $index = 0; $index < $numInterfacesToAdd; $position++, $index++) {
-            $interfaceName = $interfacesToAdd[$index];
-            if (!interface_exists($interfaceName)) {
-                throw new \ReflectionException("Interface {$interfaceName} was not found");
-            }
-            $classValueEntry   = Core::$executor->classTable->find(strtolower($interfaceName));
-            $interfaceClass    = $classValueEntry->getRawClass();
-            $memory[$position] = $interfaceClass;
+        foreach ($interfaceClasses as $index => $interfaceClass) {
+            $memory[$totalInterfaces + $index] = $interfaceClass;
         }
 
         // As we don't have realloc methods in PHP, we can free non-persistent memory to prevent leaks

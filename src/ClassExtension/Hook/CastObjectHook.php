@@ -41,6 +41,14 @@ class CastObjectHook extends AbstractHook
     protected int $type;
 
     /**
+     * Status of the last proceed() within the current handle() call, null if there was none
+     *
+     * The engine hands cast_object an uninitialized retval slot that only a successful original
+     * handler writes, so the status decides whether getResult() may read it.
+     */
+    private ?int $lastProceedStatus = null;
+
+    /**
      * typedef int (*zend_object_cast_t)(zend_object *readobj, zval *retval, int type);
      *
      * @inheritDoc
@@ -48,8 +56,15 @@ class CastObjectHook extends AbstractHook
     public function handle(...$rawArguments): int
     {
         [$this->object, $this->returnValue, $this->type] = $rawArguments;
+        $this->lastProceedStatus = null;
 
         $result = ($this->userHandler)($this);
+        if ($result === null && $this->lastProceedStatus === Core::FAILURE) {
+            // The user handler fell through to an original handler that could not cast: report the
+            // failure, so the engine applies its default (a warning and 1 for numeric casts, an Error
+            // for string casts) instead of taking NULL as a value of the requested type
+            return Core::FAILURE;
+        }
         ReflectionValue::fromValueEntry($this->returnValue)->setNativeValue($result);
 
         return Core::SUCCESS;
@@ -76,10 +91,16 @@ class CastObjectHook extends AbstractHook
     }
 
     /**
-     * Returns result of casting (eg from call to proceed)
+     * Returns result of casting from a successful call to proceed(), null otherwise
+     *
+     * The retval slot is written only by a successful proceed(): before one, or after a failed
+     * one, it is uninitialized memory.
      */
     public function getResult()
     {
+        if ($this->lastProceedStatus !== Core::SUCCESS) {
+            return null;
+        }
         ReflectionValue::fromValueEntry($this->returnValue)->getNativeValue($result);
 
         return $result;
@@ -93,8 +114,8 @@ class CastObjectHook extends AbstractHook
         if (!$this->hasOriginalHandler()) {
             throw new \LogicException('Original handler is not available');
         }
-        $result = ($this->originalHandler)($this->object, $this->returnValue, $this->type);
+        $this->lastProceedStatus = ($this->originalHandler)($this->object, $this->returnValue, $this->type);
 
-        return $result;
+        return $this->lastProceedStatus;
     }
 }

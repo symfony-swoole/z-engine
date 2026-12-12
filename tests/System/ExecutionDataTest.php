@@ -152,6 +152,11 @@ class ExecutionDataTest extends TestCase
         $self = $this; // Save current $this to call method on it later
         $thisValue->setNativeValue(new \stdClass);
         $self->assertInstanceOf(\stdClass::class, $this);
+
+        // Put the original $this back before the frame unwinds: the live frame must not end with a
+        // foreign object in its This slot
+        $thisValue->setNativeValue($self);
+        $self->assertSame($self, $this);
     }
 
     public function testGetFunction()

@@ -81,8 +81,12 @@ class WritePropertyHook extends AbstractPropertyHook
         $cacheSlot = $this->cacheSlot;
 
         $previousScope = Core::$executor->setFakeScope($object->ce);
-        $result        = ($originalHandler)($object, $member, $value, $cacheSlot);
-        Core::$executor->setFakeScope($previousScope);
+        try {
+            $result = ($originalHandler)($object, $member, $value, $cacheSlot);
+        } finally {
+            // EG(fake_scope) is request-global: restore it even when the original handler throws
+            Core::$executor->setFakeScope($previousScope);
+        }
 
         return $result;
     }

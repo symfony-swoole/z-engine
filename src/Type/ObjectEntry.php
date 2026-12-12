@@ -34,8 +34,6 @@ class ObjectEntry implements ReferenceCountedInterface
 {
     use ReferenceCountedTrait;
 
-    private HashTable $properties;
-
     private CData $pointer;
 
     public function __construct(object $instance)
@@ -125,8 +123,11 @@ class ObjectEntry implements ReferenceCountedInterface
             'handle'   => $this->getHandle(),
             'refcount' => $this->getReferenceCount()
         ];
-        if (isset($this->properties)) {
-            $info['properties'] = $this->properties;
+        // Read from the live object on every dump: the engine creates the table lazily and
+        // replaces it on separation, so a wrapper cached at construction could miss it or
+        // point at a table that has already been freed
+        if ($this->pointer->properties !== null) {
+            $info['properties'] = new HashTable($this->pointer->properties);
         }
 
         return $info;
@@ -146,8 +147,5 @@ class ObjectEntry implements ReferenceCountedInterface
     private function initLowLevelStructures(CData $pointer): void
     {
         $this->pointer = $pointer;
-        if ($this->pointer->properties !== null) {
-            $this->properties = new HashTable($this->pointer->properties);
-        }
     }
 }
