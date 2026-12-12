@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace ZEngine\System;
 
 use FFI\CData;
+use ZEngine\AbstractSyntaxTree\AstOwnership;
 use ZEngine\AbstractSyntaxTree\NodeFactory;
 use ZEngine\AbstractSyntaxTree\NodeInterface;
 use ZEngine\Core;
@@ -189,9 +190,15 @@ class Compiler
      */
     public function parseString(string $source, string $fileName = ''): NodeInterface
     {
+        // The scanner may release the string in this zval and put a padded copy in its place, so the
+        // container holds its own reference on it, and drops whichever string is in it at the end
         $sourceValue  = new StringEntry($source);
-        $sourceRaw    = $sourceValue->getRawValue();
-        $rawSourceVal = ReflectionValue::newEntry(ReflectionValue::IS_STRING, $sourceRaw)->getRawValue();
+        $sourceEntry  = ReflectionValue::newEntry(ReflectionValue::IS_STRING, $sourceValue->getRawValue()[0]);
+        $rawSourceVal = $sourceEntry->getRawValue();
+        $sourceValue->copy();
+
+        // The filename is a zend_string* since PHP 8.1, the engine interns its own copy of it
+        $fileNameValue = new StringEntry($fileName !== '' ? $fileName : 'z-engine parsed code');
 
         $originalLexState        = Core::new('zend_lex_state');
         $originalCompilationMode = $this->isInCompilation();
@@ -199,28 +206,43 @@ class Compiler
 
         Core::call('zend_save_lexical_state', Core::addr($originalLexState));
 
-        $result = Core::call('zend_prepare_string_for_scanning', $rawSourceVal, $fileName);
+        // Returns void since PHP 8.0, problems surface from zendparse
+        Core::call('zend_prepare_string_for_scanning', $rawSourceVal, $fileNameValue->getRawValue());
 
-        if ($result === Core::SUCCESS) {
-            $this->pointer->ast       = null;
-            $this->pointer->ast_arena = $this->createArena(1024 * 32);
+        [$arena, $arenaBuffer] = $this->createArena(1024 * 32);
+
+        $this->pointer->ast       = null;
+        $this->pointer->ast_arena = $arena;
+
+        $ast = null;
+        try {
             $result = Core::call('zendparse');
+            // zend_restore_lexical_state() restores CG(ast) and CG(ast_arena), take the tree before it
+            $ast = $this->pointer->ast;
             if ($result !== Core::SUCCESS) {
-                Core::call('zend_ast_destroy', $this->pointer->ast);
-                $this->pointer->ast = null;
-                Core::free($this->pointer->ast_arena);
-                $this->pointer->ast_arena = null;
+                (new AstOwnership($ast, $arenaBuffer))->release();
+                $ast = null;
             }
+        } catch (\Throwable $error) {
+            // A ParseError thrown by the engine: destroy what was built and rethrow
+            (new AstOwnership($this->pointer->ast, $arenaBuffer))->release();
+            throw $error;
+        } finally {
+            $this->pointer->ast       = null;
+            $this->pointer->ast_arena = null;
+            Core::call('zend_restore_lexical_state', Core::addr($originalLexState));
+            $this->setCompilationMode($originalCompilationMode);
+
+            StringEntry::fromCData($rawSourceVal->value->str)->release();
+            Core::free($rawSourceVal);
         }
 
-        // restore_lexical_state changes CG(ast) and CG(ast_arena)
-        $ast  = $this->pointer->ast;
-        $node = NodeFactory::fromCData($ast);
+        if ($ast === null) {
+            throw new \RuntimeException('Unable to parse the given source code');
+        }
 
-        Core::call('zend_restore_lexical_state', Core::addr($originalLexState));
-        $this->setCompilationMode($originalCompilationMode);
-
-        return $node;
+        // Every node of the tree keeps the ownership, the last one to go releases the tree and the arena
+        return NodeFactory::fromCData($ast, new AstOwnership($ast, $arenaBuffer));
     }
 
     /**
@@ -228,16 +250,20 @@ class Compiler
      *
      * @param int $size Size of arena to create
      * @see zend_arena.h:zend_arena_create
+     *
+     * @return array{CData, CData} The zend_arena pointer and the raw buffer under it
      */
-    private function createArena(int $size): CData
+    private function createArena(int $size): array
     {
         $rawBuffer = Core::new("char[$size]", false);
-        $arena     = Core::cast('zend_arena *', $rawBuffer);
+        // FFI::cast() of a char[] to a struct pointer reads the array's first bytes as the pointer
+        // instead of decaying the array, so cast its address
+        $arena     = Core::cast('zend_arena *', Core::addr($rawBuffer));
 
         $arena->ptr  = $rawBuffer + Core::getAlignedSize(Core::sizeof(Core::type('zend_arena')));
         $arena->end  = $rawBuffer + $size;
         $arena->prev = null;
 
-        return $arena;
+        return [$arena, $rawBuffer];
     }
 }

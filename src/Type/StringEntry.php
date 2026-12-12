@@ -38,9 +38,11 @@ class StringEntry implements ReferenceCountedInterface
      */
     public function __construct(string $value)
     {
-        // This code is used to extract a Zval for our $value argument and use its internal pointer
+        // This code is used to extract a Zval for our $value argument and use its internal pointer.
+        // The entry borrows the argument's string: a structure that keeps it has to take its own
+        // reference with copy()
         $valueArgument = Core::$executor->getExecutionState()->getArgument(0);
-        $this->pointer = $valueArgument->getRawString()[0];
+        $this->pointer = $valueArgument->getRawString();
     }
 
     /**

@@ -68,7 +68,7 @@ class HashTable implements IteratorAggregate, ReferenceCountedInterface
     {
         $iterator = function () {
             $index = 0;
-            while ($index < $this->pointer->nNumOfElements) {
+            while ($index < $this->pointer->nNumUsed) {
                 $item = $this->pointer->arData[$index];
                 $index++;
                 if ($item->val->u1->v->type === ReflectionValue::IS_UNDEF) {
@@ -92,7 +92,7 @@ class HashTable implements IteratorAggregate, ReferenceCountedInterface
     public function find(string $key): ?ReflectionValue
     {
         $stringEntry = new StringEntry($key);
-        $pointer     = Core::call('zend_hash_find', $this->pointer, Core::addr($stringEntry->getRawValue()));
+        $pointer     = Core::call('zend_hash_find', $this->pointer, $stringEntry->getRawValue());
 
         if ($pointer !== null) {
             $pointer = ReflectionValue::fromValueEntry($pointer);
@@ -110,7 +110,7 @@ class HashTable implements IteratorAggregate, ReferenceCountedInterface
     public function delete(string $key): void
     {
         $stringEntry = new StringEntry($key);
-        $result      = Core::call('zend_hash_del', $this->pointer, Core::addr($stringEntry->getRawValue()));
+        $result      = Core::call('zend_hash_del', $this->pointer, $stringEntry->getRawValue());
         if ($result === Core::FAILURE) {
             throw new \RuntimeException("Can not delete an item with key {$key}");
         }
@@ -125,13 +125,22 @@ class HashTable implements IteratorAggregate, ReferenceCountedInterface
         $result      = Core::call(
             'zend_hash_add_or_update',
             $this->pointer,
-            Core::addr($stringEntry->getRawValue()),
+            $stringEntry->getRawValue(),
             $value->getRawValue(),
             self::HASH_ADD_NEW
         );
         if ($result === Core::FAILURE) {
             throw new \RuntimeException("Can not add an item with key {$key}");
         }
+    }
+
+    /**
+     * Returns raw C value entry (HashTable *)
+     * @internal
+     */
+    public function getRawValue(): CData
+    {
+        return $this->pointer;
     }
 
     public function __debugInfo()

@@ -135,8 +135,7 @@ class DeclarationNode extends Node
             return '';
         }
 
-        // TODO: investigate what to do with string copying
-        return StringEntry::fromCData($this->node->doc_comment)->copy()->getStringValue();
+        return StringEntry::fromCData($this->node->doc_comment)->getStringValue();
     }
 
     /**
@@ -144,10 +143,12 @@ class DeclarationNode extends Node
      */
     public function setDocComment(string $newDocComment): void
     {
-        $entry = new StringEntry($newDocComment);
-
-        // TODO: investigate what to do with string copying
-        $this->node->doc_comment = $entry->copy()->getRawValue();
+        $previousDocComment = $this->node->doc_comment;
+        if ($previousDocComment !== null) {
+            StringEntry::fromCData($previousDocComment)->release();
+        }
+        // The node owns one reference (zend_ast_destroy releases it)
+        $this->node->doc_comment = (new StringEntry($newDocComment))->copy()->getRawValue();
     }
 
     /**
@@ -155,8 +156,7 @@ class DeclarationNode extends Node
      */
     public function getName(): string
     {
-        // TODO: investigate what to do with string copying
-        return StringEntry::fromCData($this->node->name)->copy()->getStringValue();
+        return StringEntry::fromCData($this->node->name)->getStringValue();
     }
 
     /**
@@ -164,10 +164,12 @@ class DeclarationNode extends Node
      */
     public function setName(string $newName): void
     {
-        $entry = new StringEntry($newName);
-
-        // TODO: investigate what to do with string copying
-        $this->node->name = $entry->copy()->getRawValue();
+        $previousName = $this->node->name;
+        if ($previousName !== null) {
+            StringEntry::fromCData($previousName)->release();
+        }
+        // The node owns one reference (zend_ast_destroy releases it)
+        $this->node->name = (new StringEntry($newName))->copy()->getRawValue();
     }
 
     /**

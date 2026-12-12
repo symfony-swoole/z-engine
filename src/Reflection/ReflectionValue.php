@@ -110,6 +110,10 @@ class ReflectionValue implements ReferenceCountedInterface
 
     private const Z_TYPE_FLAGS_MASK = 0xFF00;
 
+    private const Z_TYPE_FLAGS_SHIFT  = 8;
+    private const IS_TYPE_REFCOUNTED  = 1 << 0;
+    private const IS_TYPE_COLLECTABLE = 1 << 1;
+
     /**
      * Stores the pointer to zval structure, associated with this variable
      */
@@ -164,10 +168,34 @@ class ReflectionValue implements ReferenceCountedInterface
         // Allocate non-owned Zval
         $entry = Core::new('zval', false, $isPersistent);
 
-        $entry->u1->type_info = $type;
         $entry->value->zv     = Core::cast('zval', $value);
+        $entry->u1->type_info = self::buildTypeInfo($type, $entry);
 
         return self::fromValueEntry(Core::addr($entry));
+    }
+
+    /**
+     * Computes the full zval type_info (base type plus type flags) for a payload, like the IS_*_EX macros
+     *
+     * A bare IS_STRING/IS_ARRAY/IS_OBJECT makes copy() skip the addref and hand out a value that the
+     * engine never releases, while it still points to a payload whose owner frees it.
+     */
+    private static function buildTypeInfo(int $type, CData $zvalEntry): int
+    {
+        $baseType = $type & 0xFF;
+        if ($baseType < self::IS_STRING || $baseType > self::IS_CONSTANT_AST) {
+            return $baseType;
+        }
+        // Immutable payloads (interned strings, immutable arrays) are not refcounted
+        if ($zvalEntry->value->counted->gc->u->type_info & ReferenceCountedInterface::GC_IMMUTABLE) {
+            return $baseType;
+        }
+        $typeFlags = self::IS_TYPE_REFCOUNTED;
+        if ($baseType === self::IS_ARRAY || $baseType === self::IS_OBJECT) {
+            $typeFlags |= self::IS_TYPE_COLLECTABLE;
+        }
+
+        return $baseType | ($typeFlags << self::Z_TYPE_FLAGS_SHIFT);
     }
 
     /**

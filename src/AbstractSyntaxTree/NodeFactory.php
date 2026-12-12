@@ -27,25 +27,25 @@ class NodeFactory
      *
      * @return NodeInterface
      */
-    public static function fromCData(CData $node): NodeInterface
+    public static function fromCData(CData $node, ?AstOwnership $owner = null): NodeInterface
     {
         $kind = $node->kind;
         switch (true) {
             // There are special node types ZVAL, CONSTANT, ZNODE
             case $kind === NodeKind::AST_ZVAL:
                 $node = Core::cast('zend_ast_zval *', $node);
-                return ValueNode::fromCData($node);
+                return ValueNode::fromCData($node, $owner);
             case $kind === NodeKind::AST_CONSTANT:
             case $kind === NodeKind::AST_ZNODE:
                 throw new \RuntimeException('Not yet supported: ' . NodeKind::name($kind));
             case NodeKind::isSpecial($kind):
                 $node = Core::cast('zend_ast_decl *', $node);
-                return DeclarationNode::fromCData($node);
+                return DeclarationNode::fromCData($node, $owner);
             case NodeKind::isList($kind):
                 $node = Core::cast('zend_ast_list *', $node);
-                return ListNode::fromCData($node);
+                return ListNode::fromCData($node, $owner);
             default:
-                return Node::fromCData($node);
+                return Node::fromCData($node, $owner);
         }
     }
 }

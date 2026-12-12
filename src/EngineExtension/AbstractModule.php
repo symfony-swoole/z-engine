@@ -16,6 +16,9 @@ use FFI\CData;
 use ZEngine\Core;
 use ZEngine\EngineExtension\Hook\ExtensionConstructorHook;
 use ZEngine\Reflection\ReflectionExtension;
+use ZEngine\Reflection\ReflectionValue;
+use ZEngine\Type\ReferenceCountedInterface;
+use ZEngine\Type\StringEntry;
 
 abstract class AbstractModule extends ReflectionExtension implements ModuleInterface
 {
@@ -28,6 +31,11 @@ abstract class AbstractModule extends ReflectionExtension implements ModuleInter
      * @see zend_modules.h:MODULE_TEMPORARY
      */
     private const MODULE_TEMPORARY = 2;
+
+    /**
+     * @see zend_types.h:IS_STR_PERMANENT
+     */
+    private const IS_STR_PERMANENT = 1 << 8;
 
     /**
      * Unique name of this module
@@ -74,8 +82,9 @@ abstract class AbstractModule extends ReflectionExtension implements ModuleInter
             throw new \RuntimeException('Module ' . $this->moduleName . ' was already registered.');
         }
 
-        // We don't need persistent memory here, as PHP copies structures into persistent memory itself
-        $module     = Core::new('zend_module_entry');
+        // zend_register_module_ex() stores THIS pointer in the module registry (zend_hash_add_ptr, no copy),
+        // so the entry must outlive this method: unowned, and persistent for a persistent module
+        $module     = Core::new('zend_module_entry', false, static::targetPersistent());
         $moduleName = $this->moduleName;
         $nameLength = strlen($moduleName) + 1; /* extra zero-byte */;
         $rawName    = Core::new("char[$nameLength]", false, static::targetPersistent());
@@ -96,13 +105,62 @@ abstract class AbstractModule extends ReflectionExtension implements ModuleInter
             $module->globals_ptr  = Core::addr($memoryStructure);
         }
 
-        // $module pointer will be updated, as registration method returns a copy of memory
-        $realModulePointer = Core::call('zend_register_module_ex', Core::addr($module));
+        // Since PHP 8.4 the module type is passed explicitly instead of being read from the entry
+        $realModulePointer = PHP_VERSION_ID >= 80400
+            ? Core::call('zend_register_module_ex', Core::addr($module), $module->type)
+            : Core::call('zend_register_module_ex', Core::addr($module));
+        if ($realModulePointer === null) {
+            throw new \RuntimeException('Can not register module ' . $this->moduleName);
+        }
 
         $this->moduleEntry = $realModulePointer;
 
-        $extensionConstructor = \ReflectionExtension::class . '::__construct';
-        call_user_func([$this, $extensionConstructor], $moduleName);
+        if (static::targetPersistent()) {
+            $this->makeRegistryKeyPersistent();
+        }
+
+        (new \ReflectionMethod(\ReflectionExtension::class, '__construct'))->invoke($this, $moduleName);
+    }
+
+    /**
+     * Swaps the module_registry bucket key for a persistent, permanent interned string
+     *
+     * At runtime zend_register_module_ex() interns the registry key into the request's interned string table,
+     * which frees it at request end: the key of a persistent module would dangle from then on, and the
+     * registry teardown at process shutdown reads it.
+     */
+    private function makeRegistryKeyPersistent(): void
+    {
+        $lowerName = strtolower($this->moduleName);
+        $registry  = Core::$modules->getRawValue();
+        $numUsed   = $registry->nNumUsed;
+        for ($index = 0; $index < $numUsed; $index++) {
+            $bucket = $registry->arData[$index];
+            if ($bucket->key === null || StringEntry::fromCData($bucket->key)->getStringValue() !== $lowerName) {
+                continue;
+            }
+            if ($bucket->key->gc->u->type_info & self::IS_STR_PERMANENT) {
+                return;
+            }
+            $length    = strlen($lowerName);
+            $valOffset = Core::type('zend_string')->getStructFieldOffset('val');
+            $buffer    = Core::new('char[' . ($valOffset + $length + 1) . ']', false, true);
+            Core::memcpy($buffer + $valOffset, $lowerName, $length);
+
+            $key = Core::cast('zend_string *', Core::addr($buffer));
+            $key->gc->refcount     = 1;
+            $key->gc->u->type_info = ReflectionValue::IS_STRING
+                | ReferenceCountedInterface::GC_NOT_COLLECTABLE
+                | ReferenceCountedInterface::GC_IMMUTABLE  // IS_STR_INTERNED
+                | ReferenceCountedInterface::GC_PERSISTENT // IS_STR_PERSISTENT
+                | self::IS_STR_PERMANENT;
+            $key->h   = $bucket->h;
+            $key->len = $length;
+
+            $bucket->key = $key;
+
+            return;
+        }
     }
 
     /**

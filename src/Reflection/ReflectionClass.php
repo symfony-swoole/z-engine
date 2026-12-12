@@ -318,8 +318,9 @@ class ReflectionClass extends NativeReflectionClass
 
         // TODO: replace with ReflectionFunction instead of low-level structures
         $rawFunction  = $closureEntry->getRawFunction();
-        $funcName     = (new StringEntry($methodName))->getRawValue();
-        $rawFunction->common->function_name = $funcName;
+        // The closure's function owns a reference on its name (destroy_op_array releases it)
+        StringEntry::fromCData($rawFunction->common->function_name)->release();
+        $rawFunction->common->function_name = (new StringEntry($methodName))->copy()->getRawValue();
 
         // Adjust the scope of our function to our class
         $classScopeValue = Core::$executor->classTable->find(strtolower($this->name));
@@ -328,8 +329,7 @@ class ReflectionClass extends NativeReflectionClass
         // Clean closure flag
         $rawFunction->common->fn_flags &= (~Core::ZEND_ACC_CLOSURE);
 
-        $isPersistent = $this->isInternal() || PHP_SAPI !== 'cli';
-        $refMethod    = $this->addRawMethod($methodName, $rawFunction, $isPersistent);
+        $refMethod = $this->addRawMethod($methodName, $rawFunction);
         $refMethod->setPublic();
 
         return $refMethod;
@@ -394,8 +394,9 @@ class ReflectionClass extends NativeReflectionClass
             $name        = new StringEntry($traitName);
             $lcName      = new StringEntry($lcTraitName);
 
-            $memory[$position]->name    = $name->getRawValue();
-            $memory[$position]->lc_name = $lcName->getRawValue();
+            // The class entry owns one reference per stored name (removeTraits releases them)
+            $memory[$position]->name    = $name->copy()->getRawValue();
+            $memory[$position]->lc_name = $lcName->copy()->getRawValue();
         }
         // As we don't have realloc methods in PHP, we can free non-persistent memory to prevent leaks
         if ($totalTraits > 0 && !$isPersistent) {
@@ -511,8 +512,61 @@ class ReflectionClass extends NativeReflectionClass
         } catch (\ReflectionException $e) {
             // This can happen during the class-loading (parent not loaded yet). But we ignore this error
         }
-        // TODO: Detach all related constants, properties, etc...
+        // Linked user classes only: internal tables free their entries, immutable (opcache) ones are shared
+        $classFlags = $this->pointer->ce_flags;
+        if (($classFlags & Core::ZEND_ACC_LINKED) && !($classFlags & Core::ZEND_ACC_IMMUTABLE) && $this->isUserDefined()) {
+            $selfAddress = self::addressOf($this->pointer);
+            $this->detachParentConstants($selfAddress);
+            $this->detachParentFunctionPointers($selfAddress);
+        }
+        // TODO: detach inherited properties and static members (their slots have to be compacted)
         $this->pointer->parent = null;
+    }
+
+    /**
+     * Removes the constants declared by the former parent chain
+     *
+     * The constants_table of a user class has no destructor: a deleted bucket only drops the pointer to a
+     * zend_class_constant its declaring class still owns.
+     */
+    private function detachParentConstants(int $selfAddress): void
+    {
+        $inheritedNames = [];
+        foreach ($this->constantsTable as $constantName => $constantValue) {
+            $constant = Core::cast('zend_class_constant *', $constantValue->getRawPointer());
+            if (self::addressOf($constant->ce) !== $selfAddress) {
+                $inheritedNames[] = $constantName;
+            }
+        }
+        foreach ($inheritedNames as $constantName) {
+            $this->constantsTable->delete($constantName);
+        }
+    }
+
+    /**
+     * Clears the constructor, destructor, clone and magic-method shortcuts that point into the former parent,
+     * or `new`, destruction and magic calls would still run the parent's methods
+     */
+    private function detachParentFunctionPointers(int $selfAddress): void
+    {
+        $fields = [
+            'constructor', 'destructor', 'clone', '__get', '__set', '__unset', '__isset', '__call',
+            '__callstatic', '__tostring', '__debugInfo', '__serialize', '__unserialize',
+        ];
+        foreach ($fields as $field) {
+            $function = $this->pointer->{$field};
+            if ($function !== null && self::addressOf($function->common->scope) !== $selfAddress) {
+                $this->pointer->{$field} = null;
+            }
+        }
+    }
+
+    /**
+     * Returns the address a pointer holds
+     */
+    private static function addressOf(CData $pointer): int
+    {
+        return Core::cast('uintptr_t', $pointer)->cdata;
     }
 
     /**
@@ -598,8 +652,12 @@ class ReflectionClass extends NativeReflectionClass
         if (!$this->isUserDefined()) {
             throw new \ReflectionException('File can be configured only for user-defined class');
         }
-        $stringEntry = new StringEntry($newFileName);
-        $this->pointer->info->user->filename = $stringEntry->getRawValue();
+        // The class entry owns a reference on its filename: release the old one, keep one on the new one
+        $previousFileName = $this->pointer->info->user->filename;
+        if ($previousFileName !== null) {
+            StringEntry::fromCData($previousFileName)->release();
+        }
+        $this->pointer->info->user->filename = (new StringEntry($newFileName))->copy()->getRawValue();
     }
 
     /**
@@ -696,6 +754,21 @@ class ReflectionClass extends NativeReflectionClass
         if ($this->implementsInterface(ObjectGetPropertyPointerInterface::class)) {
             $handler = parent::getMethod('__fieldPointer')->getClosure();
             $this->setGetPropertyPointerHandler($handler);
+        }
+
+        if ($this->implementsInterface(ObjectHasPropertyInterface::class)) {
+            $handler = parent::getMethod('__fieldIsset')->getClosure();
+            $this->setHasPropertyHandler($handler);
+        }
+
+        if ($this->implementsInterface(ObjectUnsetPropertyInterface::class)) {
+            $handler = parent::getMethod('__fieldUnset')->getClosure();
+            $this->setUnsetPropertyHandler($handler);
+        }
+
+        if ($this->implementsInterface(ObjectGetPropertiesForInterface::class)) {
+            $handler = parent::getMethod('__getFields')->getClosure();
+            $this->setGetPropertiesForHandler($handler);
         }
     }
 
@@ -925,14 +998,15 @@ class ReflectionClass extends NativeReflectionClass
      *
      * @param string $methodName Method name to use
      * @param CData  $rawFunction zend_function instance
-     * @param bool   $isPersistent Whether this method is persistent or not
      *
      * @return ReflectionMethod
      */
-    private function addRawMethod(string $methodName, CData $rawFunction, bool $isPersistent = true): ReflectionMethod
+    private function addRawMethod(string $methodName, CData $rawFunction): ReflectionMethod
     {
-        $valueEntry = ReflectionValue::newEntry(ReflectionValue::IS_PTR, $rawFunction, $isPersistent);
+        // The hashtable copies the zval into its bucket: the container is ours to free
+        $valueEntry = ReflectionValue::newEntry(ReflectionValue::IS_PTR, $rawFunction);
         $this->methodTable->add(strtolower($methodName), $valueEntry);
+        Core::free($valueEntry->getRawValue());
 
         $refMethod = ReflectionMethod::fromCData($rawFunction);
 

@@ -34,6 +34,10 @@ trait ReferenceCountedTrait
      */
     public function incrementReferenceCount(): int
     {
+        if ($this->isImmutable()) {
+            throw new \LogicException('Cannot increment the reference counter of an immutable engine value');
+        }
+
         return ++$this->getGC()->refcount;
     }
 
@@ -44,7 +48,12 @@ trait ReferenceCountedTrait
      */
     public function decrementReferenceCount(): int
     {
-        assert($this->getGC()->refcount > 0);
+        if ($this->isImmutable()) {
+            throw new \LogicException('Cannot decrement the reference counter of an immutable engine value');
+        }
+        if ($this->getGC()->refcount <= 0) {
+            throw new \RuntimeException('Reference counter underflow: the value has already been released');
+        }
 
         return --$this->getGC()->refcount;
     }

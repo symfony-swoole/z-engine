@@ -33,6 +33,7 @@ use ZEngine\Core;
 use ZEngine\Stub\NativeNumber;
 use ZEngine\Stub\TestClass;
 use ZEngine\Stub\TestInterface;
+use ZEngine\Stub\TestPropertyHandlers;
 use ZEngine\Stub\TestTrait;
 use ZEngine\System\OpCode;
 
@@ -549,6 +550,40 @@ class ReflectionClassTest extends TestCase
         $this->markTestIncomplete('Initialization object handler brings segfaults thus run it separately');
     }
 
+
+    #[Group('internal')]
+    #[RunInSeparateProcess]
+    public function testInstallExtensionHandlersWiresHasProperty(): void
+    {
+        (new ReflectionClass(TestPropertyHandlers::class))->installExtensionHandlers();
+
+        $instance = new TestPropertyHandlers();
+        $this->assertTrue(isset($instance->property));
+        $this->assertTrue(isset($instance->absent));
+        $this->assertSame(['isset:property', 'isset:absent'], TestPropertyHandlers::$log);
+    }
+
+    #[Group('internal')]
+    #[RunInSeparateProcess]
+    public function testInstallExtensionHandlersWiresUnsetProperty(): void
+    {
+        (new ReflectionClass(TestPropertyHandlers::class))->installExtensionHandlers();
+
+        $instance = new TestPropertyHandlers();
+        unset($instance->property);
+        $this->assertSame(42, $instance->property);
+        $this->assertSame(['unset:property'], TestPropertyHandlers::$log);
+    }
+
+    #[Group('internal')]
+    #[RunInSeparateProcess]
+    public function testInstallExtensionHandlersWiresGetPropertiesFor(): void
+    {
+        (new ReflectionClass(TestPropertyHandlers::class))->installExtensionHandlers();
+
+        $this->assertSame(['a' => 1, 'b' => true, 'c' => 42.0], (array) new TestPropertyHandlers());
+        $this->assertSame(['fields:' . TestPropertyHandlers::class], TestPropertyHandlers::$log);
+    }
 
     public function testInstallExtensionHandlers(): void
     {
